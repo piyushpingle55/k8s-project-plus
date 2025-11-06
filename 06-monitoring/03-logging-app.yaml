@@ -1,0 +1,130 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: logging-app
+  labels:
+    app: logging-app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: logging-app
+  template:
+    metadata:
+      labels:
+        app: logging-app
+    spec:
+      containers:
+      - name: log-generator
+        image: busybox
+        command:
+        - /bin/sh
+        - -c
+        - |
+          counter=0
+          while true; do
+            echo "$(date) [INFO] Application started - Log entry #$counter"
+            echo "$(date) [DEBUG] Processing request #$counter"
+            
+            # Simulate different log levels
+            if [ $((counter % 10)) -eq 0 ]; then
+              echo "$(date) [WARNING] High memory usage detected"
+            fi
+            
+            if [ $((counter % 50)) -eq 0 ]; then
+              echo "$(date) [ERROR] Connection timeout to database"
+            fi
+            
+            if [ $((counter % 100)) -eq 0 ]; then
+              echo "$(date) [CRITICAL] System overload detected"
+            fi
+            
+            counter=$((counter + 1))
+            sleep 5
+          done
+        resources:
+          requests:
+            memory: "32Mi"
+            cpu: "100m"
+          limits:
+            memory: "64Mi"
+            cpu: "200m"
+      - name: nginx
+        image: nginx:1.20
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "250m"
+          limits:
+            memory: "128Mi"
+            cpu: "500m"
+        volumeMounts:
+        - name: nginx-logs
+          mountPath: /var/log/nginx
+      volumes:
+      - name: nginx-logs
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: logging-app-service
+spec:
+  selector:
+    app: logging-app
+  ports:
+  - port: 80
+    targetPort: 80
+  type: NodePort
+---
+# Application that writes structured logs
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: structured-logging-app
+  labels:
+    app: structured-logs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: structured-logs
+  template:
+    metadata:
+      labels:
+        app: structured-logs
+    spec:
+      containers:
+      - name: json-logger
+        image: busybox
+        command:
+        - /bin/sh
+        - -c
+        - |
+          counter=0
+          while true; do
+            timestamp=$(date -u +"%Y-%m-%dT%H:%M:%S.%3NZ")
+            
+            # Generate structured JSON logs
+            echo "{\"timestamp\":\"$timestamp\",\"level\":\"INFO\",\"service\":\"user-service\",\"message\":\"User login successful\",\"user_id\":\"user$counter\",\"ip\":\"192.168.1.$((counter % 255))\"}"
+            
+            if [ $((counter % 5)) -eq 0 ]; then
+              echo "{\"timestamp\":\"$timestamp\",\"level\":\"WARNING\",\"service\":\"user-service\",\"message\":\"Slow query detected\",\"query_time\":\"${counter}ms\",\"table\":\"users\"}"
+            fi
+            
+            if [ $((counter % 20)) -eq 0 ]; then
+              echo "{\"timestamp\":\"$timestamp\",\"level\":\"ERROR\",\"service\":\"payment-service\",\"message\":\"Payment processing failed\",\"error_code\":\"PAY_001\",\"amount\":\"$((counter * 10))\"}"
+            fi
+            
+            counter=$((counter + 1))
+            sleep 3
+          done
+        resources:
+          requests:
+            memory: "32Mi"
+            cpu: "100m"
+          limits:
+            memory: "64Mi"
+            cpu: "200m"

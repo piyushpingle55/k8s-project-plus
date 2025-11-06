@@ -1,0 +1,61 @@
+# This deployment should succeed within quota limits
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quota-test-app
+  namespace: test-namespace
+  labels:
+    app: quota-test
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: quota-test
+  template:
+    metadata:
+      labels:
+        app: quota-test
+    spec:
+      containers:
+      - name: webapp
+        image: nginx:1.20
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+---
+# This deployment should fail due to quota limits
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quota-exceed-app
+  namespace: test-namespace
+  labels:
+    app: quota-exceed
+spec:
+  replicas: 10  # This will exceed pod quota
+  selector:
+    matchLabels:
+      app: quota-exceed
+  template:
+    metadata:
+      labels:
+        app: quota-exceed
+    spec:
+      containers:
+      - name: webapp
+        image: nginx:1.20
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            memory: "1Gi"  # High memory request
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"

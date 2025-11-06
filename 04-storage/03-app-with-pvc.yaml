@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webapp-with-storage
+  labels:
+    app: webapp-storage
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: webapp-storage
+  template:
+    metadata:
+      labels:
+        app: webapp-storage
+    spec:
+      containers:
+      - name: webapp
+        image: nginx:1.20
+        ports:
+        - containerPort: 80
+        volumeMounts:
+        - name: webapp-storage
+          mountPath: /usr/share/nginx/html
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "250m"
+          limits:
+            memory: "128Mi"
+            cpu: "500m"
+      volumes:
+      - name: webapp-storage
+        persistentVolumeClaim:
+          claimName: webapp-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: webapp-storage-service
+spec:
+  selector:
+    app: webapp-storage
+  ports:
+  - port: 80
+    targetPort: 80
+  type: NodePort

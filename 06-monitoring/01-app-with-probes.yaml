@@ -1,0 +1,131 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webapp-with-probes
+  labels:
+    app: webapp-probes
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: webapp-probes
+  template:
+    metadata:
+      labels:
+        app: webapp-probes
+    spec:
+      containers:
+      - name: webapp
+        image: nginx:1.20
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "250m"
+          limits:
+            memory: "128Mi"
+            cpu: "500m"
+        # Startup probe - runs first, prevents other probes until success
+        startupProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 10
+          successThreshold: 1
+        # Liveness probe - restarts container if fails
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+          successThreshold: 1
+        # Readiness probe - removes from service if fails
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 2
+          successThreshold: 1
+        # Create a health check file that can be manipulated for testing
+        lifecycle:
+          postStart:
+            exec:
+              command:
+              - /bin/sh
+              - -c
+              - touch /tmp/healthy
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: webapp-probes-service
+spec:
+  selector:
+    app: webapp-probes
+  ports:
+  - port: 80
+    targetPort: 80
+  type: NodePort
+---
+# Example of a custom health check endpoint
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: custom-health-app
+  labels:
+    app: custom-health
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: custom-health
+  template:
+    metadata:
+      labels:
+        app: custom-health
+    spec:
+      containers:
+      - name: app
+        image: busybox
+        command:
+        - /bin/sh
+        - -c
+        - |
+          # Simple HTTP server with health endpoints
+          mkdir -p /tmp/health
+          echo "healthy" > /tmp/health/status
+          while true; do
+            echo -e "HTTP/1.1 200 OK\n\nHealthy" | nc -l -p 8080 -q 1
+          done
+        ports:
+        - containerPort: 8080
+        resources:
+          requests:
+            memory: "32Mi"
+            cpu: "100m"
+          limits:
+            memory: "64Mi"
+            cpu: "200m"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          exec:
+            command:
+            - cat
+            - /tmp/health/status
+          initialDelaySeconds: 5
+          periodSeconds: 5

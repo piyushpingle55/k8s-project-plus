@@ -1,0 +1,137 @@
+# Scheduled Backup Configuration
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: daily-backup
+  namespace: velero
+spec:
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  template:
+    metadata:
+      labels:
+        backup-type: scheduled
+    includedNamespaces:
+    - default
+    - kube-system
+    excludedResources:
+    - events
+    - events.events.k8s.io
+    ttl: 720h0m0s  # 30 days
+---
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: weekly-backup
+  namespace: velero
+spec:
+  schedule: "0 3 * * 0"  # Weekly on Sunday at 3 AM
+  template:
+    metadata:
+      labels:
+        backup-type: weekly
+    includedNamespaces:
+    - "*"
+    excludedNamespaces:
+    - velero
+    includedResources:
+    - "*"
+    excludedResources:
+    - events
+    - events.events.k8s.io
+    snapshotVolumes: true
+    ttl: 2160h0m0s  # 90 days
+---
+# Production namespace backup
+apiVersion: velero.io/v1
+kind: Backup
+metadata:
+  name: production-backup
+  namespace: velero
+spec:
+  includedNamespaces:
+  - production
+  includedResources:
+  - "*"
+  excludedResources:
+  - events
+  - events.events.k8s.io
+  snapshotVolumes: true
+  ttl: 168h0m0s  # 7 days
+  labelSelector:
+    matchLabels:
+      backup: "true"
+---
+# Create a test production namespace and app
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: production
+  labels:
+    backup: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: production-app
+  namespace: production
+  labels:
+    app: production-app
+    backup: "true"
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: production-app
+  template:
+    metadata:
+      labels:
+        app: production-app
+    spec:
+      containers:
+      - name: webapp
+        image: nginx:1.20
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "250m"
+          limits:
+            memory: "128Mi"
+            cpu: "500m"
+        volumeMounts:
+        - name: data-volume
+          mountPath: /usr/share/nginx/html
+      volumes:
+      - name: data-volume
+        persistentVolumeClaim:
+          claimName: production-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: production-pvc
+  namespace: production
+  labels:
+    backup: "true"
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: production-service
+  namespace: production
+  labels:
+    backup: "true"
+spec:
+  selector:
+    app: production-app
+  ports:
+  - port: 80
+    targetPort: 80
+  type: LoadBalancer

@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webapp-with-config-volume
+  labels:
+    app: webapp-config-volume
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: webapp-config-volume
+  template:
+    metadata:
+      labels:
+        app: webapp-config-volume
+    spec:
+      containers:
+      - name: webapp
+        image: nginx:1.20
+        ports:
+        - containerPort: 80
+        volumeMounts:
+        - name: config-volume
+          mountPath: /etc/config
+          readOnly: true
+        - name: app-properties
+          mountPath: /etc/app
+          readOnly: true
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "250m"
+          limits:
+            memory: "128Mi"
+            cpu: "500m"
+      volumes:
+      - name: config-volume
+        configMap:
+          name: app-config
+          items:
+          - key: app.env
+            path: environment
+          - key: log.level
+            path: log-level
+          - key: database.host
+            path: db-host
+      - name: app-properties
+        configMap:
+          name: app-config
+          items:
+          - key: app.properties
+            path: application.properties
